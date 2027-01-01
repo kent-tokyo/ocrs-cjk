@@ -610,11 +610,11 @@ Advanced options:
 }
 
 /// Default text detection model.
-const DETECTION_MODEL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.rten";
+const DETECTION_MODEL: &str = "https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx";
 
 /// Default text recognition model.
 const RECOGNITION_MODEL: &str =
-    "https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.rten";
+    "https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.onnx";
 
 /// CJK (PP-OCRv5 server) detection model.
 const CJK_DETECTION_MODEL: &str = "https://huggingface.co/marsena/paddleocr-onnx-models/resolve/main/PP-OCRv5_server_det_infer.onnx";
