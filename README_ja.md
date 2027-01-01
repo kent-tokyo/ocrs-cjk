@@ -158,7 +158,7 @@ print(f"{len(fixed)} 文字を models/alphabet.txt に書き出しました")
 ONNXサポートを有効にしてビルドし、`--alphabet-file` で辞書ファイルを渡します（大きな文字セットをシェル引数で渡すとエスケープの問題が起きるため）：
 
 ```sh
-cargo build -p ocrs-cli --release --features onnx
+cargo build -p ocrs-cjk-cli --release --features onnx
 
 ./target/release/ocrs \
   --rec-model  models/PP-OCRv5_server_rec_infer.onnx \
@@ -271,7 +271,7 @@ ocrs は PyTorch で記述されたニューラルネットワークモデルを
 ```sh
 git clone https://github.com/kent-tokyo/ocrs-cjk.git
 cd ocrs-cjk
-cargo run -p ocrs-cli -r -- image.png
+cargo run -p ocrs-cjk-cli -r -- image.png
 ```
 
 ### テスト

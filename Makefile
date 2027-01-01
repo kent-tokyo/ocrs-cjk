@@ -54,7 +54,7 @@ wasm:
 #	wasmtime --dir . target/wasm32-wasi/release/ocrs.wasm --detect-model text-detection.rten --rec-model text-recognition.rten ocrs-cli/test-data/why-rust.png
 .PHONY: wasm-wasi
 wasm-wasi:
-	RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target wasm32-wasi --package ocrs-cli
+	RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target wasm32-wasi --package ocrs-cjk-cli
 
 .PHONY: wasm-all
 wasm-all: wasm wasm-nosimd

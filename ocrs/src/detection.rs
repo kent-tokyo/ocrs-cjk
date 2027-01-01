@@ -52,6 +52,7 @@ impl Default for TextDetectorParams {
 fn find_connected_component_rects(
     mask: NdTensorView<bool, 2>,
     expand_dist: f32,
+    unclip_ratio: Option<f32>,
     min_area: f32,
 ) -> Vec<RotatedRect> {
     find_contours(mask, RetrievalMode::External)
@@ -61,6 +62,13 @@ fn find_connected_component_rects(
             let simplified = simplify_polygon(&float_points, 2. /* epsilon */);
 
             min_area_rect(&simplified).map(|mut rect| {
+                let expand_dist = match unclip_ratio {
+                    Some(ratio) => {
+                        let (w, h) = (rect.width(), rect.height());
+                        w * h * ratio / (2. * (w + h)).max(1.)
+                    }
+                    None => expand_dist,
+                };
                 rect.resize(
                     rect.width() + 2. * expand_dist,
                     rect.height() + 2. * expand_dist,
@@ -144,8 +152,15 @@ impl TextDetector {
         // objects.
         let expand_dist = 3.;
 
-        let word_rects =
-            find_connected_component_rects(binary_mask.view(), expand_dist, self.params.min_area);
+        // DB models predict a shrunk text region, which has to be grown again
+        // by area * ratio / perimeter ("unclip", ratio 1.5 in PaddleOCR).
+        let unclip = matches!(self.kind, DetectorKind::PaddleOcrDb).then_some(1.5);
+        let word_rects = find_connected_component_rects(
+            binary_mask.view(),
+            expand_dist,
+            unclip,
+            self.params.min_area,
+        );
 
         Ok(word_rects)
     }
@@ -286,7 +301,7 @@ mod tests {
         }
 
         let min_area = 100.;
-        let components = find_connected_component_rects(mask.view(), 0., min_area);
+        let components = find_connected_component_rects(mask.view(), 0., None, min_area);
         assert_eq!(components.len() as i32, grid_h * grid_w);
 
         for c in components.iter() {
