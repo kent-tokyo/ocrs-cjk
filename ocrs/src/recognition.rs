@@ -17,7 +17,7 @@ use crate::errors::ModelRunError;
 use crate::geom_util::{downwards_line, leftmost_edge, rightmost_edge};
 use crate::model::Model;
 use crate::preprocess::BLACK_VALUE;
-use crate::text_items::{TextChar, TextLine};
+use crate::text_items::{TextChar, TextItem, TextLine};
 
 /// Return a polygon which contains all the rects in `words`.
 ///
@@ -77,10 +77,58 @@ fn resized_line_width(orig_width: i32, orig_height: i32, height: i32) -> u32 {
     (height as f32 * aspect_ratio).clamp(min_width, max_width) as u32
 }
 
+/// Split a line into runs of words which are separated by wide gaps.
+///
+/// PaddleOCR recognition models are trained on tightly cropped text. If table
+/// cells from different columns are recognized as a single image, the blank
+/// space between them causes characters to be dropped.
+fn split_line_at_wide_gaps(words: &[RotatedRect]) -> Vec<&[RotatedRect]> {
+    // Minimum gap, as a multiple of the height of the adjacent words. This must
+    // be larger than the space around full-width punctuation within a phrase.
+    const MIN_GAP: f32 = 1.0;
+
+    words
+        .chunk_by(|left, right| {
+            let gap = leftmost_edge(right).center().x - rightmost_edge(left).center().x;
+            let height = left
+                .bounding_rect()
+                .height()
+                .min(right.bounding_rect().height());
+            gap < height * MIN_GAP
+        })
+        .collect()
+}
+
+/// Join the recognized segments of a line, in left-to-right order, into a
+/// single line with a space between each segment.
+fn join_line_segments(segments: impl Iterator<Item = TextLine>) -> Option<TextLine> {
+    let mut chars: Vec<TextChar> = Vec::new();
+    for segment in segments {
+        let next = segment.chars();
+        if let (Some(prev), Some(first)) = (chars.last(), next.first()) {
+            let (left, right) = (prev.rect.right(), first.rect.left());
+            let space = TextChar {
+                char: ' ',
+                rect: Rect::from_tlbr(
+                    prev.rect.top().min(first.rect.top()),
+                    left.min(right),
+                    prev.rect.bottom().max(first.rect.bottom()),
+                    left.max(right),
+                ),
+                confidence: prev.confidence.min(first.confidence),
+            };
+            chars.push(space);
+        }
+        chars.extend_from_slice(next);
+    }
+    (!chars.is_empty()).then(|| TextLine::new(chars))
+}
+
 /// Details about a text line needed to prepare the input to the text
 /// recognition model.
 struct TextRecLine {
-    /// Index of this line in the list of lines found in the image.
+    /// Index of this line, or segment of a line, in the list of regions to
+    /// recognize.
     index: usize,
 
     /// Region of the image containing this line.
@@ -96,6 +144,7 @@ fn prepare_text_line(
     line_region: &Polygon,
     resized_width: u32,
     output_height: usize,
+    fill_value: f32,
 ) -> NdTensor<f32, 2> {
     // Page rect adjusted to only contain coordinates that are valid for
     // indexing into the input image.
@@ -106,7 +155,7 @@ fn prepare_text_line(
     let line_rect = line_region.bounding_rect();
     let mut line_img = NdTensor::full(
         [line_rect.height() as usize, line_rect.width() as usize],
-        BLACK_VALUE,
+        fill_value,
     );
 
     for in_p in line_region.fill_iter() {
@@ -127,6 +176,18 @@ fn prepare_text_line(
     resized_line_img.into_shape(out_shape)
 }
 
+/// Return the value used for input pixels that are outside of the text line.
+///
+/// PaddleOCR models are trained with zero (mid-grey) padding, and produce
+/// spurious characters if the padding is black.
+fn fill_value(input_channels: usize) -> f32 {
+    if input_channels == 3 {
+        0.
+    } else {
+        BLACK_VALUE
+    }
+}
+
 /// Prepare an NCHW tensor containing a batch of text line images, for input
 /// into the text recognition model.
 ///
@@ -142,9 +203,10 @@ fn prepare_text_line_batch(
     output_width: usize,
     input_channels: usize,
 ) -> NdTensor<f32, 4> {
+    let fill_value = fill_value(input_channels);
     let mut output = NdTensor::full(
         [lines.len(), input_channels, output_height, output_width],
-        BLACK_VALUE,
+        fill_value,
     );
 
     for (group_line_index, line) in lines.iter().enumerate() {
@@ -154,6 +216,7 @@ fn prepare_text_line_batch(
             &line.region,
             line.resized_width,
             output_height,
+            fill_value,
         );
         // For 1ch (grayscale): one iteration, same cost as before.
         // For 3ch (PaddleOCR RGB): replicate grayscale data into all 3 channels.
@@ -431,6 +494,7 @@ impl TextRecognizer {
             &line_poly,
             resized_width,
             rec_img_height as usize,
+            fill_value(self.input_channels),
         )
     }
 
@@ -471,7 +535,20 @@ impl TextRecognizer {
         // the variance in width of images in the batch.
         let rec_img_height = self.input_height();
         let mut line_groups: HashMap<i32, Vec<TextRecLine>> = HashMap::new();
-        for (line_index, word_rects) in lines.iter().enumerate() {
+
+        // Regions of each line which are recognized separately.
+        let line_segments: Vec<Vec<&[RotatedRect]>> = lines
+            .iter()
+            .map(|words| {
+                if self.input_channels == 3 {
+                    split_line_at_wide_gaps(words)
+                } else {
+                    vec![words.as_slice()]
+                }
+            })
+            .collect();
+
+        for (segment_index, word_rects) in line_segments.iter().flatten().enumerate() {
             let line_rect = bounding_rect(word_rects.iter())
                 .expect("line has no words")
                 .integral_bounding_rect();
@@ -482,7 +559,7 @@ impl TextRecognizer {
                 .entry(group_width as i32)
                 .or_default()
                 .push(TextRecLine {
-                    index: line_index,
+                    index: segment_index,
                     region: Polygon::new(line_polygon(word_rects)),
                     resized_width,
                 });
@@ -673,7 +750,14 @@ impl TextRecognizer {
         // batching and parallel processing. Re-sort them into input order.
         line_rec_results.sort_by_key(|result| result.line.index);
 
-        let text_lines = text_lines_from_recognition_results(&line_rec_results, alphabet_chars);
+        let mut segment_texts =
+            text_lines_from_recognition_results(&line_rec_results, alphabet_chars).into_iter();
+        let text_lines = line_segments
+            .iter()
+            .map(|segments| {
+                join_line_segments(segment_texts.by_ref().take(segments.len()).flatten())
+            })
+            .collect();
 
         Ok(text_lines)
     }
@@ -702,9 +786,52 @@ impl TextRecognizer {
 
 #[cfg(test)]
 mod tests {
-    use rten_imageproc::{BoundingRect, Point, Polygon, RotatedRect, Vec2};
+    use rten_imageproc::{BoundingRect, Point, Polygon, Rect, RotatedRect, Vec2};
 
-    use super::line_polygon;
+    use super::{join_line_segments, line_polygon, split_line_at_wide_gaps};
+    use crate::text_items::{TextChar, TextItem, TextLine};
+
+    /// Create upright word rects from (left, width) pairs.
+    fn gen_words(words: &[(f32, f32)], height: f32) -> Vec<RotatedRect> {
+        words
+            .iter()
+            .map(|&(left, width)| {
+                let center = Point::from_yx(10., left + width / 2.);
+                RotatedRect::new(center, Vec2::from_yx(-1., 0.), width, height)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn test_split_line_at_wide_gaps() {
+        // Gaps of 5, 50 and -3 (overlap) between words of height 20.
+        let words = gen_words(&[(0., 40.), (45., 40.), (135., 40.), (172., 40.)], 20.);
+        let lens: Vec<_> = split_line_at_wide_gaps(&words)
+            .iter()
+            .map(|seg| seg.len())
+            .collect();
+        assert_eq!(lens, [2, 2]);
+        assert_eq!(split_line_at_wide_gaps(&words[..1]).len(), 1);
+    }
+
+    #[test]
+    fn test_join_line_segments() {
+        let segment = |text: &str, left: i32| {
+            let chars = text.chars().enumerate().map(|(i, char)| TextChar {
+                char,
+                rect: Rect::from_tlhw(0, left + i as i32 * 10, 20, 10),
+                confidence: 0.5,
+            });
+            TextLine::new(chars.collect())
+        };
+
+        let line = join_line_segments([segment("ab", 0), segment("16", 100)].into_iter()).unwrap();
+        assert_eq!(line.to_string(), "ab 16");
+        assert_eq!(line.chars()[2].rect, Rect::from_tlbr(0, 20, 20, 100));
+        assert_eq!(line.words().count(), 2);
+
+        assert!(join_line_segments(std::iter::empty()).is_none());
+    }
 
     #[test]
     fn test_line_polygon() {
