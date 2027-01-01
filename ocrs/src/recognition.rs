@@ -164,6 +164,11 @@ fn prepare_text_line_batch(
         }
     }
 
+    // PaddleOCR models are trained on (x / 255 - 0.5) / 0.5, twice our range.
+    if input_channels == 3 {
+        output.apply(|v| v * 2.0);
+    }
+
     output
 }
 
@@ -358,7 +363,13 @@ impl TextRecognizer {
     fn input_height(&self) -> u32 {
         match self.input_shape[2] {
             Dimension::Fixed(size) => size.try_into().unwrap(),
-            Dimension::Symbolic(_) => 50,
+            Dimension::Symbolic(_) => {
+                if self.input_channels == 3 {
+                    48
+                } else {
+                    50
+                }
+            }
         }
     }
 
