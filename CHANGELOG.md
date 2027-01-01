@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Default models failed to download because the `.rten` files are no longer
+  publicly readable (HTTP 403). The CLI and the `hello_ocr` example now use the
+  `.onnx` versions of the same models.
+- PaddleOCR recognition: table cells on the same row are recognized separately
+  instead of as one wide image, which caused characters to be dropped.
+- PaddleOCR recognition: line images are padded with mid-grey, as in PaddleOCR,
+  instead of black.
+
 ## [0.1.0] — 2026-06-25 — ocrs-cjk first release
 
 This is the first release of [ocrs-cjk](https://github.com/kent-tokyo/ocrs-cjk),
