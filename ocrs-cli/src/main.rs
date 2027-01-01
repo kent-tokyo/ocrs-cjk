@@ -1012,7 +1012,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OutputFormat::Json => {
             let content = format_json_output(FormatJsonArgs {
                 input_path: &input_path,
-                input_hw: color_img.shape()[1..].try_into()?,
+                input_hw: color_img.shape()[..2].try_into()?,
                 text_lines: &line_texts,
                 low_confidence_threshold: args.low_confidence_mark,
                 tables: if args.tables {
@@ -1039,7 +1039,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OutputFormat::Hocr => {
             let content = format_hocr_output(FormatJsonArgs {
                 input_path: &input_path,
-                input_hw: color_img.shape()[1..].try_into()?,
+                input_hw: color_img.shape()[..2].try_into()?,
                 text_lines: &line_texts,
                 low_confidence_threshold: args.low_confidence_mark,
                 tables: None,
@@ -1049,7 +1049,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OutputFormat::Alto => {
             let content = format_alto_output(FormatJsonArgs {
                 input_path: &input_path,
-                input_hw: color_img.shape()[1..].try_into()?,
+                input_hw: color_img.shape()[..2].try_into()?,
                 text_lines: &line_texts,
                 low_confidence_threshold: args.low_confidence_mark,
                 tables: None,
@@ -1071,7 +1071,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OutputFormat::BlocksJson => {
             let content = format_blocks_json_output(FormatJsonArgs {
                 input_path: &input_path,
-                input_hw: color_img.shape()[1..].try_into()?,
+                input_hw: color_img.shape()[..2].try_into()?,
                 text_lines: &line_texts,
                 low_confidence_threshold: args.low_confidence_mark,
                 tables: None,
@@ -1081,7 +1081,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OutputFormat::FuriganaJson => {
             let content = format_furigana_json_output(FormatJsonArgs {
                 input_path: &input_path,
-                input_hw: color_img.shape()[1..].try_into()?,
+                input_hw: color_img.shape()[..2].try_into()?,
                 text_lines: &line_texts,
                 low_confidence_threshold: args.low_confidence_mark,
                 tables: None,
@@ -1091,7 +1091,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         OutputFormat::ReviewJson => {
             let content = format_review_json_output(FormatJsonArgs {
                 input_path: &input_path,
-                input_hw: color_img.shape()[1..].try_into()?,
+                input_hw: color_img.shape()[..2].try_into()?,
                 text_lines: &line_texts,
                 low_confidence_threshold: args.low_confidence_mark,
                 tables: None,
