@@ -2,10 +2,12 @@
 resolver = "2"
 members = [
   "ocrs",
+  "ocrs-capi",
   "ocrs-cli",
 ]
 
 [workspace.dependencies]
-rten = { version = "0.24.0", default-features = false }
-rten-imageproc = { version = "0.24.0" }
-rten-tensor = { version = "0.24.0" }
+rten = { version = "0.28.0", default-features = false }
+rten-imageproc = { version = "0.28.0" }
+rten-tensor = { version = "0.28.0" }
+rten-sequence = { version = "0.28.0" }

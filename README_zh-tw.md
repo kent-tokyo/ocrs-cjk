@@ -7,7 +7,7 @@
 **語言:** [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | [繁體中文](README_zh-tw.md) | [한국어](README_kr.md)
 
 [![CI](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml/badge.svg)](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.84-orange)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-orange)](https://www.rust-lang.org)
 [![crates.io](https://img.shields.io/crates/v/ocrs-cjk.svg)](https://crates.io/crates/ocrs-cjk)
 
 ---
@@ -166,7 +166,7 @@ cargo build -p ocrs-cjk-cli --release --features onnx
 ### 第四步 — 在 Rust 中使用
 
 ```rust
-use ocrs::{OcrEngine, OcrEngineParams};
+use ocrs_cjk::{OcrEngine, OcrEngineParams};
 use rten::Model;
 
 // 載入 PaddleOCR 辨識模型（通道數和輸出布局從 input_shape 自動偵測）
@@ -175,18 +175,18 @@ let rec_model = Model::load_file("models/PP-OCRv5_server_rec_infer.onnx")?;
 // 載入第二步產生的字典檔案
 let alphabet = std::fs::read_to_string("models/alphabet.txt")?;
 
-let engine = OcrEngine::new(OcrEngineParams {
-    recognition_model: Some(rec_model),
-    // 省略 detection_model 則使用內建的拉丁文訓練模型。
-    alphabet: Some(&alphabet),
-    ..Default::default()
-})?;
+let engine = OcrEngine::new(
+    OcrEngineParams::default()
+        .with_recognition_model(Some(rec_model))
+        // 省略 detection_model 則使用內建的拉丁文訓練模型。
+        .with_alphabet(Some(alphabet)),
+)?;
 ```
 
 ### 已知限制
 
 - **偵測模型**：內建偵測模型基於拉丁文訓練。實測與 PP-OCRv5 搭配可完成 CJK OCR，但對複雜版面的精度不保證。PaddleOCR 格式偵測模型的支援已納入計畫。
-- **ONNX 功能旗標**：載入 `.onnx` 檔案需要啟用 `--features onnx`（rten 預設格式為 `.rten`）。
+- **模型格式**：預設支援 `.onnx`。舊的 `.rten` 格式改為選用（函式庫的 `rten` 功能），CLI 不再載入 `.rten` 檔案。
 - **WASM**：`recognize_text` 在 `wasm32-unknown-unknown` 上會發生執行時 panic（上游 `rayon` 問題）。
 - **字典不符**：若 `alphabet` 字串的順序或長度與模型訓練字典不一致，辨識結果將出現亂碼。請務必使用從模型 YAML 設定中提取的字典。
 - **繁體中文罕見字形**：PP-OCRv5 對 `臺`、`灣` 等罕見繁體字形的辨識率較低（實測約 67% CER）。建議改用繁體中文專用模型以提升精度。
@@ -265,7 +265,7 @@ cargo run -p ocrs-cjk-cli -r -- image.png
 修改程式碼後，執行單元測試和 lint 檢查：
 
 ```sh
-make check
+just check
 ```
 
 也可以直接執行標準的 `cargo test` 指令。
@@ -273,7 +273,7 @@ make check
 執行端到端測試：
 
 ```sh
-make test-e2e
+just test-e2e
 ```
 
 有關 ML 模型評估方法的詳細資訊，請參閱 [ocrs-models](https://github.com/robertknight/ocrs-models) 儲存庫。

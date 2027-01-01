@@ -7,7 +7,7 @@
 **言語:** [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | [繁體中文](README_zh-tw.md) | [한국어](README_kr.md)
 
 [![CI](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml/badge.svg)](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.84-orange)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-orange)](https://www.rust-lang.org)
 [![crates.io](https://img.shields.io/crates/v/ocrs-cjk.svg)](https://crates.io/crates/ocrs-cjk)
 
 ---
@@ -169,7 +169,7 @@ cargo build -p ocrs-cjk-cli --release --features onnx
 ### ステップ4 — Rustライブラリとしての使い方
 
 ```rust
-use ocrs::{OcrEngine, OcrEngineParams};
+use ocrs_cjk::{OcrEngine, OcrEngineParams};
 use rten::Model;
 
 // PaddleOCR認識モデルを読み込む（チャンネル数と出力レイアウトは
@@ -179,17 +179,17 @@ let rec_model = Model::load_file("models/PP-OCRv5_server_rec_infer.onnx")?;
 // ステップ2で生成した辞書ファイルを読み込む
 let alphabet = std::fs::read_to_string("models/alphabet.txt")?;
 
-let engine = OcrEngine::new(OcrEngineParams {
-    recognition_model: Some(rec_model),
-    // detection_model を省略すると付属のラテン文字学習済みモデルを使用します。
-    alphabet: Some(&alphabet),
-    ..Default::default()
-})?;
+let engine = OcrEngine::new(
+    OcrEngineParams::default()
+        .with_recognition_model(Some(rec_model))
+        // detection_model を省略すると付属のラテン文字学習済みモデルを使用します。
+        .with_alphabet(Some(alphabet)),
+)?;
 ```
 
 ### 既知の制限事項
 
-- **ONNXフィーチャーフラグ**: `.onnx` ファイルを読み込むには `--features onnx` が必要です（rtenのデフォルト形式は `.rten`）。
+- **モデル形式**: `.onnx` は標準で読み込めます。旧 `.rten` 形式はオプション扱い（ライブラリの `rten` フィーチャー）となり、CLIでは読み込めなくなりました。
 - **アルファベット不一致**: `alphabet` 文字列がモデルの学習辞書と順番・長さが一致しない場合、認識結果が文字化けします。必ずモデルのYAML設定から取り出した辞書を使用してください。
 - **検出精度**: CJK学習済みの検出モデルは同梱されていません。PaddleOCR DB検出ONNXを指定することで、デフォルトのラテン文字学習済みモデルより高精度なCJKレイアウト検出が可能です。
 
@@ -279,7 +279,7 @@ cargo run -p ocrs-cjk-cli -r -- image.png
 コード変更後、ユニットテストとlintチェックを実行するには：
 
 ```sh
-make check
+just check
 ```
 
 通常の `cargo test` コマンドも使用できます。
@@ -287,7 +287,7 @@ make check
 E2Eテストを実行するには：
 
 ```sh
-make test-e2e
+just test-e2e
 ```
 
 MLモデルの評価方法の詳細は [ocrs-models](https://github.com/robertknight/ocrs-models) リポジトリを参照してください。

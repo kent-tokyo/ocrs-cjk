@@ -21,6 +21,8 @@ mod output;
 #[cfg(not(target_arch = "wasm32"))]
 mod pdf;
 mod table;
+#[cfg(not(target_arch = "wasm32"))]
+mod url;
 use output::{
     format_alto_output, format_alto_pdf_output, format_blocks_json_output,
     format_furigana_json_output, format_hocr_output, format_hocr_pdf_output, format_json_output,
@@ -735,20 +737,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let alphabet = alphabet_from_file.or(args.alphabet);
 
     // Initialize OCR engine.
-    #[allow(clippy::needless_update)]
-    let engine = OcrEngine::new(OcrEngineParams {
-        detection_model: Some(detection_model),
-        recognition_model: Some(recognition_model),
-        debug: args.debug,
-        alphabet,
-        decode_method: if args.beam_search {
+    let params = OcrEngineParams::default()
+        .with_detection_model(Some(detection_model))
+        .with_recognition_model(Some(recognition_model))
+        .with_debug(args.debug)
+        .with_alphabet(alphabet)
+        .with_decode_method(if args.beam_search {
             DecodeMethod::BeamSearch { width: 100 }
         } else {
             DecodeMethod::Greedy
-        },
-        allowed_chars: args.allowed_chars,
-        ..Default::default()
-    })?;
+        })
+        .with_allowed_chars(args.allowed_chars);
+    let engine = OcrEngine::new(params)?;
 
     // PDF input: extract page images, OCR each, write text + optional searchable PDF.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1115,8 +1115,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             "Found {} words, {} lines in image of size {}x{}",
             word_rects.len(),
             line_rects.len(),
-            color_img.size(2),
             color_img.size(1),
+            color_img.size(0),
         );
     }
 

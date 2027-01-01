@@ -22,8 +22,6 @@
 
 - [ ] **`OcrEngineParamsImpl` simplification**: Consider whether the generic internal params struct can be collapsed once the test model API stabilizes.
 
-- [ ] **`--features onnx` by default in CLI**: Currently users must pass `--features onnx` at build time to load `.onnx` models. Consider making ONNX the default and `.rten` opt-in, or document this more prominently in the CLI help text.
-
 - [ ] **clippy warnings**: 13 warnings remain (`while_let_loop`, `needless_range_loop`, `incompatible_msrv`, `unnecessary_cast`, `map_or`, `collapsible_if`). `cargo clippy --fix` applies most. `incompatible_msrv` requires bumping `rust-version` or using older API.
 
 ## Completed

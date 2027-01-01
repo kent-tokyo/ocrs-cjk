@@ -7,7 +7,7 @@ A fork of [ocrs](https://github.com/robertknight/ocrs) extended for CJK (Chinese
 **Languages:** [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | [繁體中文](README_zh-tw.md) | [한국어](README_kr.md)
 
 [![CI](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml/badge.svg)](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.84-orange)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-orange)](https://www.rust-lang.org)
 [![crates.io](https://img.shields.io/crates/v/ocrs-cjk.svg)](https://crates.io/crates/ocrs-cjk)
 
 ---
@@ -178,7 +178,7 @@ cargo build -p ocrs-cjk-cli --release --features onnx
 ### Step 4 — Use the model in Rust
 
 ```rust
-use ocrs::{OcrEngine, OcrEngineParams};
+use ocrs_cjk::{OcrEngine, OcrEngineParams};
 use rten::Model;
 
 // Load the PaddleOCR recognition model (channel count and output layout
@@ -188,17 +188,17 @@ let rec_model = Model::load_file("models/PP-OCRv5_server_rec_infer.onnx")?;
 // Pass the alphabet produced in Step 2.
 let alphabet = std::fs::read_to_string("models/alphabet.txt")?;
 
-let engine = OcrEngine::new(OcrEngineParams {
-    recognition_model: Some(rec_model),
-    // detection_model: omitted → uses the built-in Latin-trained model.
-    alphabet: Some(&alphabet),
-    ..Default::default()
-})?;
+let engine = OcrEngine::new(
+    OcrEngineParams::default()
+        .with_recognition_model(Some(rec_model))
+        // detection_model: omitted → uses the built-in Latin-trained model.
+        .with_alphabet(Some(alphabet)),
+)?;
 ```
 
 ### Known limitations
 
-- **ONNX feature flag**: The CLI and library must be built with `--features onnx` to load `.onnx` files (rten default format is `.rten`).
+- **Model formats**: `.onnx` models are supported by default. Support for the older `.rten` format is opt-in (the `rten` feature of the library) and the CLI no longer loads `.rten` files.
 - **Alphabet mismatch**: If the alphabet string does not exactly match the model's training dictionary (order and length), recognition output will be garbled. Always use the dictionary extracted from the model's YAML config.
 - **Detection accuracy**: No CJK-trained detection model is bundled. Supplying a PaddleOCR DB detection ONNX gives better accuracy on dense CJK layouts than the default Latin-trained model.
 
@@ -304,8 +304,7 @@ library.
 ocrs uses neural network models written in PyTorch. See the
 [ocrs-models](https://github.com/robertknight/ocrs-models) repository for more
 details about the models and datasets, as well as tools for training custom
-models. These models are also available in ONNX format for use with other
-machine learning runtimes.
+models.
 
 ## Development
 
@@ -318,6 +317,9 @@ cd ocrs-cjk
 cargo run -p ocrs-cjk-cli -r -- image.png
 ```
 
+Common development tasks are defined as recipes in the `justfile` and run with
+[just](https://github.com/casey/just). Run `just --list` to see them all.
+
 ### Testing
 
 Ocrs has unit tests for the code that runs before and after ML model processing,
@@ -326,7 +328,7 @@ plus E2E tests which exercise the whole pipeline, including models.
 After making changes to the code, run unit tests and lint checks with:
 
 ```sh
-make check
+just check
 ```
 
 You can also run standard commands like `cargo test` directly.
@@ -334,7 +336,7 @@ You can also run standard commands like `cargo test` directly.
 Run the E2E tests with:
 
 ```sh
-make test-e2e
+just test-e2e
 ```
 
 For details of how the ML models are evaluated, see the

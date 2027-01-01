@@ -7,7 +7,7 @@
 **언어:** [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | [繁體中文](README_zh-tw.md) | [한국어](README_kr.md)
 
 [![CI](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml/badge.svg)](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.84-orange)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-orange)](https://www.rust-lang.org)
 [![crates.io](https://img.shields.io/crates/v/ocrs-cjk.svg)](https://crates.io/crates/ocrs-cjk)
 
 ---
@@ -164,7 +164,7 @@ cargo build -p ocrs-cjk-cli --release --features onnx
 ### 4단계 — Rust에서 사용하기
 
 ```rust
-use ocrs::{OcrEngine, OcrEngineParams};
+use ocrs_cjk::{OcrEngine, OcrEngineParams};
 use rten::Model;
 
 // PaddleOCR 인식 모델 로드 (채널 수와 출력 레이아웃은 input_shape에서 자동 감지)
@@ -173,18 +173,18 @@ let rec_model = Model::load_file("models/PP-OCRv5_server_rec_infer.onnx")?;
 // 2단계에서 생성한 사전 파일 로드
 let alphabet = std::fs::read_to_string("models/alphabet.txt")?;
 
-let engine = OcrEngine::new(OcrEngineParams {
-    recognition_model: Some(rec_model),
-    // detection_model 생략 시 내장 라틴 학습 모델을 사용합니다.
-    alphabet: Some(&alphabet),
-    ..Default::default()
-})?;
+let engine = OcrEngine::new(
+    OcrEngineParams::default()
+        .with_recognition_model(Some(rec_model))
+        // detection_model 생략 시 내장 라틴 학습 모델을 사용합니다.
+        .with_alphabet(Some(alphabet)),
+)?;
 ```
 
 ### 알려진 제한 사항
 
 - **검출 모델**: 내장 검출 모델은 라틴 문자로 학습되었습니다. PP-OCRv5와 함께 CJK OCR 동작이 확인되었으나, 복잡한 레이아웃에서의 정확도는 보장되지 않습니다. PaddleOCR 형식 검출 모델 지원은 계획 중입니다.
-- **ONNX 기능 플래그**: `.onnx` 파일을 로드하려면 `--features onnx`를 활성화해야 합니다(rten 기본 형식은 `.rten`).
+- **모델 형식**: `.onnx`는 기본으로 지원됩니다. 이전 `.rten` 형식은 선택 사항(라이브러리의 `rten` 기능)이며, CLI에서는 더 이상 로드할 수 없습니다.
 - **WASM**: `recognize_text`는 `wasm32-unknown-unknown`에서 런타임 패닉이 발생합니다 (upstream `rayon` 문제).
 - **알파벳 불일치**: `alphabet` 문자열의 순서나 길이가 모델 학습 사전과 일치하지 않으면 인식 결과가 깨집니다. 반드시 모델 YAML 설정에서 추출한 사전을 사용하세요.
 
@@ -262,7 +262,7 @@ cargo run -p ocrs-cjk-cli -r -- image.png
 코드 변경 후 단위 테스트와 lint 검사를 실행하려면:
 
 ```sh
-make check
+just check
 ```
 
 표준 `cargo test` 명령도 직접 사용할 수 있습니다.
@@ -270,7 +270,7 @@ make check
 E2E 테스트를 실행하려면:
 
 ```sh
-make test-e2e
+just test-e2e
 ```
 
 ML 모델 평가 방법에 대한 자세한 내용은 [ocrs-models](https://github.com/robertknight/ocrs-models) 저장소를 참고하세요.

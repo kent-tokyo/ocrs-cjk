@@ -7,7 +7,7 @@
 **语言:** [English](README.md) | [日本語](README_ja.md) | [简体中文](README_zh.md) | [繁體中文](README_zh-tw.md) | [한국어](README_kr.md)
 
 [![CI](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml/badge.svg)](https://github.com/kent-tokyo/ocrs-cjk/actions/workflows/ci.yml)
-[![MSRV](https://img.shields.io/badge/MSRV-1.84-orange)](https://www.rust-lang.org)
+[![MSRV](https://img.shields.io/badge/MSRV-1.94-orange)](https://www.rust-lang.org)
 [![crates.io](https://img.shields.io/crates/v/ocrs-cjk.svg)](https://crates.io/crates/ocrs-cjk)
 
 ---
@@ -164,7 +164,7 @@ cargo build -p ocrs-cjk-cli --release --features onnx
 ### 第四步 — 在 Rust 中使用
 
 ```rust
-use ocrs::{OcrEngine, OcrEngineParams};
+use ocrs_cjk::{OcrEngine, OcrEngineParams};
 use rten::Model;
 
 // 加载 PaddleOCR 识别模型（通道数和输出布局从 input_shape 自动检测）
@@ -173,18 +173,18 @@ let rec_model = Model::load_file("models/PP-OCRv5_server_rec_infer.onnx")?;
 // 加载第二步生成的字典文件
 let alphabet = std::fs::read_to_string("models/alphabet.txt")?;
 
-let engine = OcrEngine::new(OcrEngineParams {
-    recognition_model: Some(rec_model),
-    // 省略 detection_model 则使用内置的拉丁文训练模型。
-    alphabet: Some(&alphabet),
-    ..Default::default()
-})?;
+let engine = OcrEngine::new(
+    OcrEngineParams::default()
+        .with_recognition_model(Some(rec_model))
+        // 省略 detection_model 则使用内置的拉丁文训练模型。
+        .with_alphabet(Some(alphabet)),
+)?;
 ```
 
 ### 已知限制
 
 - **检测模型**：内置检测模型基于拉丁文训练。实测与 PP-OCRv5 配合可完成 CJK OCR，但对复杂版面的精度不保证。PaddleOCR 格式检测模型的支持已纳入计划。
-- **ONNX 功能标志**：加载 `.onnx` 文件需要启用 `--features onnx`（rten 默认格式为 `.rten`）。
+- **模型格式**：默认支持 `.onnx`。旧的 `.rten` 格式改为可选（库的 `rten` 功能），CLI 不再加载 `.rten` 文件。
 - **WASM**：`recognize_text` 在 `wasm32-unknown-unknown` 上会发生运行时 panic（上游 `rayon` 问题）。
 - **字典不匹配**：若 `alphabet` 字符串的顺序或长度与模型训练字典不一致，识别结果将出现乱码。请务必使用从模型 YAML 配置中提取的字典。
 
@@ -262,7 +262,7 @@ cargo run -p ocrs-cjk-cli -r -- image.png
 修改代码后，运行单元测试和 lint 检查：
 
 ```sh
-make check
+just check
 ```
 
 也可以直接运行标准的 `cargo test` 命令。
@@ -270,7 +270,7 @@ make check
 运行端到端测试：
 
 ```sh
-make test-e2e
+just test-e2e
 ```
 
 有关 ML 模型评估方法的详细信息，请参阅 [ocrs-models](https://github.com/robertknight/ocrs-models) 仓库。

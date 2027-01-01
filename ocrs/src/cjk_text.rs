@@ -120,7 +120,7 @@ pub fn hangul() -> impl Iterator<Item = char> {
 
 /// Builds a CJK alphabet string containing Hiragana, Katakana, and CJK Unified Ideographs.
 ///
-/// Use as `OcrEngineParams { alphabet: Some(cjk_text::cjk_alphabet()), .. }`.
+/// Use as `OcrEngineParams::default().with_alphabet(Some(cjk_text::cjk_alphabet()))`.
 /// For Korean support, chain [`hangul()`] before collecting:
 /// ```
 /// # use ocrs_cjk::cjk_text::{hiragana, katakana, cjk_unified, hangul};

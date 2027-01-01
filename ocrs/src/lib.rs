@@ -1,6 +1,48 @@
+//! ocrs is a library for extracting text from images, also known as OCR
+//! (Optical Character Recognition).
+//!
+//! It uses neural network models to detect and recognize text in an image. To
+//! use the library, you first load the models from
+//! [ONNX](https://onnx.ai)-format files and then create an [`OcrEngine`]
+//! instance. With a configured engine you can then extract text from an image
+//! using [`OcrEngine::get_text`]. To get text with bounding boxes, use the
+//! lower-level [`detect_words`](OcrEngine::detect_words) and
+//! [`recognize_text`](OcrEngine::recognize_text) APIs.
+//!
+//! # Example
+//!
+//! Create an [`OcrEngine`] with text detection and recognition models, then
+//! use it to extract text from an image. See the
+//! [download-models.sh](https://github.com/kent-tokyo/ocrs-cjk/blob/main/ocrs/examples/download-models.sh)
+//! script for the current download URLs for the models.
+//!
+//! ```no_run
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! use ocrs_cjk::{ImageSource, OcrEngine, OcrEngineParams};
+//! use rten::Model;
+//!
+//! let detection_model = Model::load_file("text-detection.onnx")?;
+//! let recognition_model = Model::load_file("text-recognition.onnx")?;
+//!
+//! let engine = OcrEngine::new(
+//!     OcrEngineParams::default()
+//!         .with_detection_model(Some(detection_model))
+//!         .with_recognition_model(Some(recognition_model)),
+//! )?;
+//!
+//! // Load an image using the `image` crate and convert it to RGB.
+//! let img = image::open("image.png")?.into_rgb8();
+//! let img_source = ImageSource::from_bytes(img.as_raw(), img.dimensions())?;
+//! let input = engine.prepare_input(img_source)?;
+//!
+//! let text = engine.get_text(&input)?;
+//! println!("{}", text);
+//! # Ok(())
+//! # }
+//! ```
+
 use std::collections::HashSet;
 
-use anyhow::anyhow;
 use rten_imageproc::RotatedRect;
 use rten_tensor::prelude::*;
 use rten_tensor::NdTensor;
@@ -26,11 +68,12 @@ pub mod cjk_text;
 pub use cjk_text::{cjk_alphabet, cjk_alphabet_chars, is_cjk, segment};
 
 use detection::{TextDetector, TextDetectorParams};
-use layout_analysis::find_text_lines;
+use layout_analysis::{find_text_lines, LayoutOptions};
 use model::Model;
 use preprocess::{prepare_image, prepare_image_imagenet, BLACK_VALUE as PREPROCESS_BLACK_VALUE};
 use recognition::{RecognitionOpt, TextRecognizer};
 
+pub use errors::{OcrError, OcrErrorKind};
 pub use preprocess::{DimOrder, ImagePixels, ImageSource, ImageSourceError};
 pub use recognition::DecodeMethod;
 pub use text_items::{TextChar, TextItem, TextLine, TextWord};
@@ -38,7 +81,26 @@ pub use text_items::{TextChar, TextItem, TextLine, TextWord};
 const DEFAULT_ALPHABET: &str = " 0123456789!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~€ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /// Configuration for an [OcrEngine] instance.
+///
+/// To construct it, create a default instance and then use the `with_*`
+/// methods to set the fields you need:
+///
+/// ```no_run
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use ocrs_cjk::OcrEngineParams;
+/// use rten::Model;
+///
+/// let detection_model = Model::load_file("text-detection.onnx")?;
+/// let recognition_model = Model::load_file("text-recognition.onnx")?;
+///
+/// let params = OcrEngineParams::default()
+///     .with_detection_model(Some(detection_model))
+///     .with_recognition_model(Some(recognition_model));
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Default)]
+#[non_exhaustive]
 pub struct OcrEngineParams {
     /// Model used to detect text words in the image.
     pub detection_model: Option<rten::Model>,
@@ -68,11 +130,11 @@ pub struct OcrEngineParams {
     /// Takes precedence over `alphabet` when both are set. Prefer this when you
     /// already have a `Vec<char>`, for example from [`cjk_text::cjk_alphabet_chars()`]:
     ///
-    /// ```ignore
-    /// OcrEngineParams {
-    ///     alphabet_chars: Some(cjk_text::cjk_alphabet_chars()),
-    ///     ..Default::default()
-    /// }
+    /// ```
+    /// use ocrs_cjk::{cjk_text, OcrEngineParams};
+    ///
+    /// let params = OcrEngineParams::default()
+    ///     .with_alphabet_chars(Some(cjk_text::cjk_alphabet_chars()));
     /// ```
     pub alphabet_chars: Option<Vec<char>>,
 
@@ -85,6 +147,82 @@ pub struct OcrEngineParams {
     /// If this option is not set, text recognition may produce any character
     /// from the recognition model's alphabet.
     pub allowed_chars: Option<String>,
+
+    /// Confidence threshold applied to the output of the text detection model
+    /// to decide whether a pixel is text or not.
+    ///
+    /// Lower values detect more text but may merge nearby words or produce
+    /// false positives. Higher values are stricter. The best value can depend
+    /// on the detection model in use.
+    ///
+    /// If not specified, a default of 0.2 is used. The effective value can be
+    /// queried with [`OcrEngine::detection_threshold`].
+    pub detection_threshold: Option<f32>,
+
+    /// Assume the text in the image is laid out in a single column.
+    ///
+    /// By default, layout analysis detects columns and prevents lines of text
+    /// from crossing column boundaries. For documents such as receipts, where
+    /// words on the same line can be separated by large horizontal gaps, this
+    /// can split one line into several. Enabling this option disables column
+    /// detection, so such words are kept on the same line.
+    pub assume_single_column: bool,
+}
+
+impl OcrEngineParams {
+    /// Set the [`detection_model`](Self::detection_model) field.
+    pub fn with_detection_model(mut self, detection_model: Option<rten::Model>) -> Self {
+        self.detection_model = detection_model;
+        self
+    }
+
+    /// Set the [`recognition_model`](Self::recognition_model) field.
+    pub fn with_recognition_model(mut self, recognition_model: Option<rten::Model>) -> Self {
+        self.recognition_model = recognition_model;
+        self
+    }
+
+    /// Set the [`debug`](Self::debug) field.
+    pub fn with_debug(mut self, debug: bool) -> Self {
+        self.debug = debug;
+        self
+    }
+
+    /// Set the [`decode_method`](Self::decode_method) field.
+    pub fn with_decode_method(mut self, decode_method: DecodeMethod) -> Self {
+        self.decode_method = decode_method;
+        self
+    }
+
+    /// Set the [`alphabet`](Self::alphabet) field.
+    pub fn with_alphabet(mut self, alphabet: Option<String>) -> Self {
+        self.alphabet = alphabet;
+        self
+    }
+
+    /// Set the [`alphabet_chars`](Self::alphabet_chars) field.
+    pub fn with_alphabet_chars(mut self, alphabet_chars: Option<Vec<char>>) -> Self {
+        self.alphabet_chars = alphabet_chars;
+        self
+    }
+
+    /// Set the [`allowed_chars`](Self::allowed_chars) field.
+    pub fn with_allowed_chars(mut self, allowed_chars: Option<String>) -> Self {
+        self.allowed_chars = allowed_chars;
+        self
+    }
+
+    /// Set the [`detection_threshold`](Self::detection_threshold) field.
+    pub fn with_detection_threshold(mut self, detection_threshold: Option<f32>) -> Self {
+        self.detection_threshold = detection_threshold;
+        self
+    }
+
+    /// Set the [`assume_single_column`](Self::assume_single_column) field.
+    pub fn with_assume_single_column(mut self, assume_single_column: bool) -> Self {
+        self.assume_single_column = assume_single_column;
+        self
+    }
 }
 
 /// Internal counterpart to [`OcrEngineParams`] which is generic over the
@@ -98,6 +236,8 @@ struct OcrEngineParamsImpl<M: Model> {
     alphabet: Option<String>,
     alphabet_chars: Option<Vec<char>>,
     allowed_chars: Option<String>,
+    detection_threshold: Option<f32>,
+    assume_single_column: bool,
 }
 
 impl From<OcrEngineParams> for OcrEngineParamsImpl<rten::Model> {
@@ -110,6 +250,8 @@ impl From<OcrEngineParams> for OcrEngineParamsImpl<rten::Model> {
             alphabet,
             alphabet_chars,
             allowed_chars,
+            detection_threshold,
+            assume_single_column,
         } = params;
 
         Self {
@@ -120,6 +262,8 @@ impl From<OcrEngineParams> for OcrEngineParamsImpl<rten::Model> {
             alphabet,
             alphabet_chars,
             allowed_chars,
+            detection_threshold,
+            assume_single_column,
         }
     }
 }
@@ -138,6 +282,9 @@ pub struct OcrEngine {
     /// Indices of characters in `alphabet` that are excluded from recognition
     /// output. See [`OcrEngineParams::allowed_chars`].
     excluded_char_labels: Option<Vec<usize>>,
+
+    /// Options for layout analysis. See [`OcrEngineParams::assume_single_column`].
+    layout_options: LayoutOptions,
 }
 
 /// Input image for OCR analysis. Instances are created using
@@ -153,17 +300,21 @@ pub struct OcrInput {
 
 impl OcrEngine {
     /// Construct a new engine from a given configuration.
-    pub fn new(params: OcrEngineParams) -> anyhow::Result<OcrEngine> {
+    pub fn new(params: OcrEngineParams) -> Result<OcrEngine, OcrError> {
         Self::new_impl(params.into())
     }
 
     /// Internal constructor which allows using a dummy inference engine in tests.
     fn new_impl<M: Model + Send + Sync + 'static>(
         params: OcrEngineParamsImpl<M>,
-    ) -> anyhow::Result<OcrEngine> {
+    ) -> Result<OcrEngine, OcrError> {
+        let mut detector_params = TextDetectorParams::default();
+        if let Some(threshold) = params.detection_threshold {
+            detector_params.text_threshold = threshold;
+        }
         let detector = params
             .detection_model
-            .map(|model| TextDetector::from_model(model, Default::default()))
+            .map(|model| TextDetector::from_model(model, detector_params))
             .transpose()?;
         let recognizer = params
             .recognition_model
@@ -206,11 +357,14 @@ impl OcrEngine {
             excluded_char_labels,
             debug: params.debug,
             decode_method: params.decode_method,
+            layout_options: LayoutOptions {
+                single_column: params.assume_single_column,
+            },
         })
     }
 
     /// Preprocess an image for use with other methods of the engine.
-    pub fn prepare_input(&self, image: ImageSource) -> anyhow::Result<OcrInput> {
+    pub fn prepare_input(&self, image: ImageSource) -> Result<OcrInput, OcrError> {
         let needs_color = self
             .detector
             .as_ref()
@@ -255,7 +409,7 @@ impl OcrEngine {
     ///
     /// Returns an unordered list of the oriented bounding rectangles of each
     /// word found.
-    pub fn detect_words(&self, input: &OcrInput) -> anyhow::Result<Vec<RotatedRect>> {
+    pub fn detect_words(&self, input: &OcrInput) -> Result<Vec<RotatedRect>, OcrError> {
         if let Some(detector) = self.detector.as_ref() {
             let detect_view = if detector.needs_color_image() {
                 input
@@ -268,7 +422,7 @@ impl OcrEngine {
             };
             detector.detect_words(detect_view, self.debug)
         } else {
-            Err(anyhow!("Detection model not loaded"))
+            Err(OcrError::new(OcrErrorKind::DetectionModelNotLoaded))
         }
     }
 
@@ -278,7 +432,7 @@ impl OcrEngine {
     /// input being part of a text word. This is a low-level API that is useful
     /// for debugging purposes. Use [detect_words](OcrEngine::detect_words) for
     /// a higher-level API that returns oriented bounding boxes of words.
-    pub fn detect_text_pixels(&self, input: &OcrInput) -> anyhow::Result<NdTensor<f32, 2>> {
+    pub fn detect_text_pixels(&self, input: &OcrInput) -> Result<NdTensor<f32, 2>, OcrError> {
         if let Some(detector) = self.detector.as_ref() {
             let detect_view = if detector.needs_color_image() {
                 input
@@ -291,7 +445,7 @@ impl OcrEngine {
             };
             detector.detect_text_pixels(detect_view, self.debug)
         } else {
-            Err(anyhow!("Detection model not loaded"))
+            Err(OcrError::new(OcrErrorKind::DetectionModelNotLoaded))
         }
     }
 
@@ -307,7 +461,7 @@ impl OcrEngine {
         _input: &OcrInput,
         words: &[RotatedRect],
     ) -> Vec<Vec<RotatedRect>> {
-        find_text_lines(words)
+        find_text_lines(words, self.layout_options)
     }
 
     /// Recognize lines of text in an image.
@@ -321,7 +475,7 @@ impl OcrEngine {
         &self,
         input: &OcrInput,
         lines: &[Vec<RotatedRect>],
-    ) -> anyhow::Result<Vec<Option<TextLine>>> {
+    ) -> Result<Vec<Option<TextLine>>, OcrError> {
         if let Some(recognizer) = self.recognizer.as_ref() {
             recognizer.recognize_text_lines(
                 input.image.view(),
@@ -334,7 +488,7 @@ impl OcrEngine {
                 },
             )
         } else {
-            Err(anyhow!("Recognition model not loaded"))
+            Err(OcrError::new(OcrErrorKind::RecognitionModelNotLoaded))
         }
     }
 
@@ -352,9 +506,9 @@ impl OcrEngine {
         &self,
         input: &OcrInput,
         line: &[RotatedRect],
-    ) -> anyhow::Result<NdTensor<f32, 2>> {
+    ) -> Result<NdTensor<f32, 2>, OcrError> {
         let Some(recognizer) = self.recognizer.as_ref() else {
-            return Err(anyhow!("Recognition model not loaded"));
+            return Err(OcrError::new(OcrErrorKind::RecognitionModelNotLoaded));
         };
         let line_image = recognizer.prepare_input(input.image.view(), line);
         Ok(line_image)
@@ -375,7 +529,7 @@ impl OcrEngine {
     }
 
     /// Convenience API that extracts all text from an image as a single string.
-    pub fn get_text(&self, input: &OcrInput) -> anyhow::Result<String> {
+    pub fn get_text(&self, input: &OcrInput) -> Result<String, OcrError> {
         use std::fmt::Write;
         let word_rects = self.detect_words(input)?;
         let line_rects = self.find_text_lines(input, &word_rects);
@@ -403,7 +557,11 @@ mod tests {
     use rten_tensor::TensorView;
     use rten_tensor::{NdTensor, NdTensorView, Tensor};
 
-    use super::{DimOrder, ImageSource, Model, OcrEngine, OcrEngineParamsImpl, DEFAULT_ALPHABET};
+    use super::{
+        DimOrder, ImageSource, Model, OcrEngine, OcrEngineParamsImpl, OcrErrorKind,
+        TextDetectorParams, DEFAULT_ALPHABET,
+    };
+    use crate::errors::ModelError;
 
     /// Generate a dummy CHW input image for OCR processing.
     ///
@@ -433,7 +591,7 @@ mod tests {
     struct FakeDetectionModel {}
 
     impl Model for FakeDetectionModel {
-        fn input_shape(&self) -> anyhow::Result<Vec<Dimension>> {
+        fn input_shape(&self) -> Result<Vec<Dimension>, ModelError> {
             Ok([
                 Dimension::Symbolic("batch".to_string()),
                 Dimension::Fixed(1),
@@ -449,7 +607,7 @@ mod tests {
             &self,
             input: TensorView<f32>,
             _opts: Option<rten::RunOptions>,
-        ) -> anyhow::Result<Tensor<f32>> {
+        ) -> Result<Tensor<f32>, ModelError> {
             Ok(input.map(|v| v + 0.5))
         }
     }
@@ -466,7 +624,7 @@ mod tests {
     struct FakeRecognitionModel {}
 
     impl Model for FakeRecognitionModel {
-        fn input_shape(&self) -> anyhow::Result<Vec<Dimension>> {
+        fn input_shape(&self) -> Result<Vec<Dimension>, ModelError> {
             let output_columns = 64;
             Ok([
                 Dimension::Symbolic("batch".to_string()),
@@ -481,8 +639,10 @@ mod tests {
             &self,
             input: TensorView<f32>,
             _opts: Option<rten::RunOptions>,
-        ) -> anyhow::Result<Tensor<f32>> {
-            let nchw: NdTensorView<f32, 4> = input.try_into()?;
+        ) -> Result<Tensor<f32>, ModelError> {
+            let nchw: NdTensorView<f32, 4> = input
+                .try_into()
+                .map_err(|_| ModelError::WrongOutput("expected 4D input".into()))?;
             assert_eq!(nchw.size(1), 1);
 
             let nhw = nchw.slice((.., 0)); // Remove channel axis
@@ -551,6 +711,44 @@ mod tests {
         assert_eq!(chans, 1);
         assert_eq!(width, image.size(2));
         assert_eq!(height, image.size(1));
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_ocr_engine_detection_threshold() -> Result<(), Box<dyn Error>> {
+        // Default threshold is used if none is specified.
+        let engine = OcrEngine::new_impl(OcrEngineParamsImpl {
+            detection_model: Some(FakeDetectionModel {}),
+            ..Default::default()
+        })?;
+        assert_eq!(
+            engine.detection_threshold(),
+            TextDetectorParams::default().text_threshold
+        );
+
+        // A custom threshold overrides the default.
+        let engine = OcrEngine::new_impl(OcrEngineParamsImpl {
+            detection_model: Some(FakeDetectionModel {}),
+            detection_threshold: Some(0.4),
+            ..Default::default()
+        })?;
+        assert_eq!(engine.detection_threshold(), 0.4);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_ocr_engine_model_not_loaded() -> Result<(), Box<dyn Error>> {
+        let image = gen_test_image(3 /* n_words */);
+        let engine = OcrEngine::new_impl(OcrEngineParamsImpl::<FakeDetectionModel>::default())?;
+        let input = engine.prepare_input(ImageSource::from_tensor(image.view(), DimOrder::Chw)?)?;
+
+        let err = engine.detect_words(&input).err().unwrap();
+        assert_eq!(err.kind(), OcrErrorKind::DetectionModelNotLoaded);
+
+        let err = engine.recognize_text(&input, &[]).err().unwrap();
+        assert_eq!(err.kind(), OcrErrorKind::RecognitionModelNotLoaded);
 
         Ok(())
     }

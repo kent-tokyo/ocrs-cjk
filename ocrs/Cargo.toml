@@ -2,7 +2,7 @@
 name = "ocrs-cjk"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.84"
+rust-version = "1.94"
 authors = ["Robert Knight", "kent-tokyo"]
 description = "Pure Rust, offline CJK OCR: PaddleOCR detection, hOCR/ALTO/JSON, WASM-safe."
 license = "MIT OR Apache-2.0"
@@ -12,10 +12,10 @@ keywords = ["ocr", "cjk", "onnx", "wasm", "pdf"]
 categories = ["computer-vision", "multimedia::images", "text-processing"]
 
 [dependencies]
-anyhow = "1.0.102"
 rten = { workspace = true }
 rten-imageproc = { workspace = true }
 rten-tensor = { workspace = true }
+rten-sequence = { workspace = true }
 thiserror = "2.0.18"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -34,7 +34,7 @@ lexopt = "0.3.2"
 rten = { workspace = true, features = ["onnx_format"] }
 
 [features]
-default = ["export-wasm", "rten"]
+default = ["export-wasm", "onnx"]
 # Enables wasm API (i.e. exposes ocrs API to JS)
 export-wasm = []
 # Enables loading custom models in ONNX format
