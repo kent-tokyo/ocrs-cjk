@@ -60,12 +60,12 @@ pub fn run_doctor() {
     };
 
     checks.push(model_check(
-        "text-detection.rten",
+        "text-detection.onnx",
         "Latin detection model",
         "auto-downloads on first OCR",
     ));
     checks.push(model_check(
-        "text-recognition.rten",
+        "text-recognition.onnx",
         "Latin recognition model",
         "auto-downloads on first OCR",
     ));

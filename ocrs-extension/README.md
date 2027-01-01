@@ -11,7 +11,7 @@ It has currently only been tested in Chrome.
     repository run:
 
     ```sh
-    make wasm
+    just wasm
     ```
 
 2.  Download pre-trained models. The easiest way to do this is to run the
@@ -22,7 +22,7 @@ It has currently only been tested in Chrome.
     ```sh
     cargo run -r -p ocrs-cli test-image.jpeg
     mkdir -p models/ocr
-    cp ~/.cache/ocrs/text-detection.rten ~/.cache/ocrs/text-recognition.rten models/ocr
+    cp ~/.cache/ocrs/text-detection.onnx ~/.cache/ocrs/text-recognition.onnx models/ocr
     ```
 
     Where `test-image.jpeg` can be any image you have available.
@@ -32,7 +32,7 @@ It has currently only been tested in Chrome.
     ```sh
     cd ocrs-extension
     npm install
-    make build
+    just build
     ```
 
 4.  In Chrome, go to `chrome://extensions` and select "Load unpacked extension",

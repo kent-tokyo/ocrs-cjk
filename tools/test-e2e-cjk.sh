@@ -34,7 +34,7 @@ fi
 # Build if necessary
 if [ ! -f "$BINARY" ]; then
     echo "Building release binary with ONNX support..."
-    cargo build --release -p ocrs-cli --features onnx
+    cargo build --release -p ocrs-cjk-cli --features onnx
 fi
 
 PASS=0

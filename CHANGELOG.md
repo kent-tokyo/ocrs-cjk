@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Merged upstream ocrs up to v0.14.0 plus later commits (`8ac950d`).
+
+### Added
+
+- C API crate (`ocrs-capi`).
+- `OcrEngineParams::detection_threshold` and `OcrEngineParams::assume_single_column`.
+- `with_*` builder methods on `OcrEngineParams`, including `with_alphabet_chars`.
+
+### Changed
+
+- **Breaking**: `OcrEngine` methods return `OcrError` instead of `anyhow::Error`.
+- **Breaking**: `OcrEngineParams` is non-exhaustive. Build it with
+  `OcrEngineParams::default()` and the `with_*` methods instead of a struct literal.
+- **Breaking**: The CLI no longer loads `.rten` models. Use `.onnx` models instead.
+  The library still supports them through its `rten` feature.
+- The default Latin models are downloaded in ONNX format.
+- Updated to RTen v0.28. The minimum supported Rust version is now 1.94.
+- `make` targets are replaced by `just` recipes.
+
+### Fixed
+
+- JSON, hOCR and ALTO output reported the wrong image width and height for images.
+
 ## [0.1.0] — 2026-06-25 — ocrs-cjk first release
 
 This is the first release of [ocrs-cjk](https://github.com/kent-tokyo/ocrs-cjk),
@@ -90,6 +115,48 @@ and searchable PDF generation.
 
 *The entries below document upstream [ocrs](https://github.com/robertknight/ocrs)
 releases that this fork is based on (forked from v0.12.2).*
+
+## [0.14.0] - 2026-11-08
+
+- Updated to rten v0.28. This fixes bugs with the ONNX `ConvInteger` operator
+  that prevented quantized text recognition models from working
+  (https://github.com/robertknight/ocrs/pull/290)
+
+- Reduced build time by replacing `url` dependency with a minimal custom
+  parser (https://github.com/robertknight/ocrs/pull/288)
+
+- `OcrEngine` methods now return a dedicated `OcrError` type instead of
+  `anyhow::Error` (https://github.com/robertknight/ocrs/issues/224).
+
+- Added a notice in the examples that users should host their own copy of
+  the models in downstream projects (https://github.com/robertknight/ocrs/pull/283)
+
+## [0.13.1] - 2026-09-13
+
+- Enabled support for ONNX-format models by default and changed the CLI,
+  examples and documentation to use ONNX versions of existing models
+  (https://github.com/robertknight/ocrs/pull/272).
+
+  This change is in preparation for phasing out support for the `.rten` format
+  in future releases of the RTen runtime. Models in `.rten` format continue to
+  be supported, but a future release of Ocrs will remove this.
+
+## [0.13.0] - 2026-08-29
+
+- Updated to rten v0.26. This improves text recognition speed by 15-20%
+  (https://github.com/robertknight/ocrs/pull/260,
+  https://github.com/robertknight/ocrs/pull/265). As a consequence, the minimum
+  supported Rust version has updated to 1.94.
+
+- Added a C API, enabling use from non-Rust programming languages
+  (https://github.com/robertknight/ocrs/pull/257) - thanks @xsawyerx
+
+- Fixed `--clipboard` on Wayland (https://github.com/robertknight/ocrs/pull/255)
+  - thanks @bbb651
+
+- Added crate features to allow disabling the WASM API and support for
+  `.rten`-format models, reducing binary size
+  (https://github.com/robertknight/ocrs/pull/242) - thanks @GICodeWarrior
 
 ## [0.12.2] - 2026-03-27
 

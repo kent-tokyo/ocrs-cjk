@@ -47,17 +47,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args = parse_args()?;
 
     // Use the `download-models.sh` script to download the models.
-    let detection_model_path = file_path("examples/text-detection.rten");
-    let rec_model_path = file_path("examples/text-recognition.rten");
+    let detection_model_path = file_path("examples/text-detection.onnx");
+    let rec_model_path = file_path("examples/text-recognition.onnx");
 
     let detection_model = Model::load_file(detection_model_path)?;
     let recognition_model = Model::load_file(rec_model_path)?;
 
-    let engine = OcrEngine::new(OcrEngineParams {
-        detection_model: Some(detection_model),
-        recognition_model: Some(recognition_model),
-        ..Default::default()
-    })?;
+    let params = OcrEngineParams::default()
+        .with_detection_model(Some(detection_model))
+        .with_recognition_model(Some(recognition_model));
+    let engine = OcrEngine::new(params)?;
 
     // Read image using image-rs library, and convert to RGB if not already
     // in that format.
