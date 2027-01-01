@@ -7,6 +7,8 @@ target/
 *.rten
 *.onnx
 *.txt
+# Embedded into ocrs-cli at compile time (include_str!), so it must be committed.
+!models/alphabet.txt
 models/.cache/
 .claude/
 CLAUDE.md

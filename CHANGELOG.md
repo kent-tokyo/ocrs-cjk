@@ -29,6 +29,13 @@ Merged upstream ocrs up to v0.14.0 plus later commits (`8ac950d`).
 ### Fixed
 
 - JSON, hOCR and ALTO output reported the wrong image width and height for images.
+- Default models failed to download because the `.rten` files are no longer
+  publicly readable (HTTP 403). The CLI and the `hello_ocr` example now use the
+  `.onnx` versions of the same models.
+- PaddleOCR recognition: table cells on the same row are recognized separately
+  instead of as one wide image, which caused characters to be dropped.
+- PaddleOCR recognition: line images are padded with mid-grey, as in PaddleOCR,
+  instead of black.
 
 ## [0.1.0] — 2026-06-25 — ocrs-cjk first release
 

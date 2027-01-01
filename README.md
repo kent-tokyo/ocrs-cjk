@@ -167,7 +167,7 @@ print(f"Written {len(fixed)} characters → models/alphabet.txt")
 Build with ONNX support enabled, then pass `--alphabet-file` (avoids shell-escaping issues with large character sets):
 
 ```sh
-cargo build -p ocrs-cli --release --features onnx
+cargo build -p ocrs-cjk-cli --release --features onnx
 
 ./target/release/ocrs \
   --rec-model  models/PP-OCRv5_server_rec_infer.onnx \
@@ -314,7 +314,7 @@ stable Rust version installed. Then run:
 ```sh
 git clone https://github.com/kent-tokyo/ocrs-cjk.git
 cd ocrs-cjk
-cargo run -p ocrs-cli -r -- image.png
+cargo run -p ocrs-cjk-cli -r -- image.png
 ```
 
 Common development tasks are defined as recipes in the `justfile` and run with

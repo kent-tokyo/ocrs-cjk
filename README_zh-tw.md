@@ -155,7 +155,7 @@ print(f"已寫入 {len(fixed)} 個字元 → models/alphabet.txt")
 啟用 ONNX 支援進行建置，然後使用 `--alphabet-file` 傳入字典檔案（避免大字元集的 shell 轉義問題）：
 
 ```sh
-cargo build -p ocrs-cli --release --features onnx
+cargo build -p ocrs-cjk-cli --release --features onnx
 
 ./target/release/ocrs \
   --rec-model  models/PP-OCRv5_server_rec_infer.onnx \
@@ -257,7 +257,7 @@ ocrs 使用基於 PyTorch 編寫的神經網路模型。關於模型、資料集
 ```sh
 git clone https://github.com/kent-tokyo/ocrs-cjk.git
 cd ocrs-cjk
-cargo run -p ocrs-cli -r -- image.png
+cargo run -p ocrs-cjk-cli -r -- image.png
 ```
 
 ### 測試

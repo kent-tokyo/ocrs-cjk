@@ -153,7 +153,7 @@ print(f"{len(fixed)}개 문자를 models/alphabet.txt에 저장했습니다")
 ONNX 지원을 활성화하여 빌드한 후, `--alphabet-file`로 사전 파일을 전달합니다(대용량 문자 세트의 셸 이스케이프 문제를 방지):
 
 ```sh
-cargo build -p ocrs-cli --release --features onnx
+cargo build -p ocrs-cjk-cli --release --features onnx
 
 ./target/release/ocrs \
   --rec-model  models/PP-OCRv5_server_rec_infer.onnx \
@@ -254,7 +254,7 @@ ocrs는 PyTorch로 작성된 신경망 모델을 사용합니다. 모델과 데�
 ```sh
 git clone https://github.com/kent-tokyo/ocrs-cjk.git
 cd ocrs-cjk
-cargo run -p ocrs-cli -r -- image.png
+cargo run -p ocrs-cjk-cli -r -- image.png
 ```
 
 ### 테스트
